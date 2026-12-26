@@ -1,0 +1,32 @@
+name: Publish Story Mode packs
+on:
+  push:
+    branches: [main]
+    paths: ["packs/*.zip"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: packs
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Release verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for file in packs/*.zip; do
+            [[ -f "$file" ]] || continue
+            tag=$(basename "$file" .zip)
+            [[ "$tag" =~ ^(community|annual)-20[0-9]{2}-[0-9a-f]{12}$ ]] || exit 1
+            sha256sum -c "$file.sha256"
+            unzip -tq "$file"
+            if gh release view "$tag" >/dev/null 2>&1; then continue; fi
+            gh release create "$tag" "$file" "$file.sha256" --title "$(head -1 "$file.md")" --notes-file "$file.md" --target "$GITHUB_SHA" --latest=false
+          done
